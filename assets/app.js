@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var FRONTEND_VERSION = '2026-10-13.1';
+  var FRONTEND_VERSION = '2026-12-25.1';
   var APP_CONFIG = window.APP_CONFIG || {};
   var API_URL = APP_CONFIG.API_URL || '';
   var STAFF_ROLES = ['Đồng tác giả', 'Tác giả đứng đầu', 'Tác giả liên hệ', 'Tác giả đứng đầu & liên hệ'];
@@ -252,9 +252,10 @@
     var letter = needsAcceptanceLetter();
     $('ngayReq').classList.toggle('hidden', accepted);
     $('doiReq').classList.toggle('hidden', accepted);
+    $('linkReq').classList.toggle('hidden', accepted);
     $('acceptedNotice').classList.toggle('hidden', !accepted);
-    $('fileLabel').textContent = letter ? 'Thư chấp nhận của tạp chí' : 'File bài báo hoặc ảnh trang đầu';
-    $('fileReq').innerHTML = letter ? '<span class="req">*</span> <span class="muted">(bắt buộc vì bài chưa có DOI/link)</span>' : '(không bắt buộc)';
+    $('fileLabel').textContent = letter ? 'Thư chấp nhận của tạp chí' : 'File PDF bài báo';
+    $('fileReq').innerHTML = letter ? '<span class="req">*</span> <span class="muted">(bắt buộc vì bài chưa có DOI/link)</span>' : '';
   }
 
   function addStaffRow(data) {
@@ -341,6 +342,9 @@
       .then(function (j) {
         var m = j.message || {};
         var setIf = function (id, v) { if (v) { $(id).value = v; clearError($(id)); } };
+        var url = (m.resource && m.resource.primary && m.resource.primary.URL) || m.URL || ('https://doi.org/' + doi);
+        if (!/^https?:\/\//i.test(url)) url = 'https://doi.org/' + doi;
+        $('link').value = url; clearError($('link'));
         setIf('tenBai', stripTags((m.title || [])[0]));
         setIf('tapChi', stripTags((m['container-title'] || [])[0]));
         setIf('issn', (m.ISSN || []).join(', '));
@@ -359,12 +363,14 @@
           refreshAuthorList();
           if (!$('tgDauTien').value) $('tgDauTien').value = authors[0];
         }
-        setDoiNotice('Đã điền thông tin từ Crossref. Vui lòng kiểm tra lại, bổ sung <b>tác giả liên hệ</b>, <b>tác giả là nhân viên bệnh viện</b> và <b>xếp loại tạp chí</b>.' + dateNote, 'info');
+        setDoiNotice('Đã điền thông tin từ Crossref (gồm link bài báo). Vui lòng kiểm tra lại, bổ sung <b>tác giả liên hệ</b>, <b>tác giả là nhân viên bệnh viện</b> và <b>xếp loại tạp chí</b>.' + dateNote, 'info');
         return checkDuplicate();
       })
       .catch(function () {
-        setDoiNotice('Không tìm thấy DOI này trên Crossref. Bạn vẫn có thể nhập thông tin thủ công.', 'warn');
+        if (!$('link').value.trim()) { $('link').value = 'https://doi.org/' + doi; clearError($('link')); }
+        setDoiNotice('Không tìm thấy DOI này trên Crossref, đã điền link dạng https://doi.org/… Bạn vẫn có thể nhập các thông tin khác thủ công.', 'warn');
       })
+      .then(syncDateRequired)
       .then(function () { btn.disabled = false; btn.textContent = 'Tự điền từ DOI'; });
   }
 
@@ -406,10 +412,15 @@
     needRadio('vaiTro', 'Vai trò của bạn trong bài báo');
 
     var doi = normalizeDoi($('doi').value);
-    if (!doi && !$('link').value.trim()) {
-      if ($('tinhTrang').value !== 'Đã được chấp nhận') bad($('doi'), 'DOI (hoặc link bài báo nếu chưa có DOI)');
-      else if (!$('file').files[0]) bad($('dropzone'), 'Thư chấp nhận của tạp chí (vì bài chưa có DOI/link)');
-    } else if (doi && !/^10\.\d{4,9}\/\S+$/.test(doi)) bad($('doi'), 'DOI không đúng định dạng');
+    var link = $('link').value.trim();
+    var acceptedNoId = $('tinhTrang').value === 'Đã được chấp nhận' && !doi && !link;
+    if (acceptedNoId) {
+      if (!$('file').files[0]) bad($('dropzone'), 'Thư chấp nhận của tạp chí (vì bài chưa có DOI/link)');
+    } else {
+      if (doi && !/^10\.\d{4,9}\/\S+$/.test(doi)) bad($('doi'), 'DOI không đúng định dạng');
+      if (!link) bad($('link'), 'Link bài báo' + (doi ? ' (bấm "Tự điền từ DOI" để điền tự động)' : ''));
+      else if (!/^https?:\/\/\S+\.\S+/i.test(link)) bad($('link'), 'Link bài báo không hợp lệ (phải bắt đầu bằng http:// hoặc https://)');
+    }
     need('tenBai', 'Tên bài báo');
     need('loaiBai', 'Loại bài');
     need('tinhTrang', 'Tình trạng xuất bản');
