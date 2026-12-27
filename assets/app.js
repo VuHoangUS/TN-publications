@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var FRONTEND_VERSION = '2026-12-25.1';
+  var FRONTEND_VERSION = '2026-12-27.1';
   var APP_CONFIG = window.APP_CONFIG || {};
   var API_URL = APP_CONFIG.API_URL || '';
   var STAFF_ROLES = ['Đồng tác giả', 'Tác giả đứng đầu', 'Tác giả liên hệ', 'Tác giả đứng đầu & liên hệ'];
